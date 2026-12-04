@@ -41,7 +41,16 @@ pipeline {
                             variable: 'SONAR_TOKEN'
                         )
                     ]) {
-                        sh 'mvn sonar:sonar'
+                        script {
+                            env.SONAR_EXIT_CODE = sh(
+                                script: '''
+                                    mvn sonar:sonar \
+                                    -Dsonar.qualitygate.wait=true \
+                                    -Dsonar.qualitygate.timeout=600
+                                ''',
+                                returnStatus: true
+                            ).toString()
+                        }
                     }
                 }
             }
@@ -49,16 +58,12 @@ pipeline {
 
         stage('Quality Gate') {
             steps {
-                timeout(time: 10, unit: 'MINUTES') {
-                    script {
-                        def qg = waitForQualityGate()
-
-                        if (qg.status != 'OK') {
-                            error "Quality Gate FAILED: ${qg.status}"
-                        }
-
-                        echo "Quality Gate PASSED"
+                script {
+                    if (env.SONAR_EXIT_CODE != '0') {
+                        error 'Analyse ou Quality Gate en echec. Consulter les logs SonarQube.'
                     }
+
+                    echo 'Quality Gate PASSED'
                 }
             }
         }
@@ -74,7 +79,6 @@ pipeline {
     }
 
     post {
-
         always {
             junit allowEmptyResults: true,
                   testResults: 'target/surefire-reports/*.xml'
